@@ -42,6 +42,10 @@ Items:
      every spot height, benchmark and campsite exactly, the contour length within
      1 %, the overlay alpha close to the reference; typed zones scale; a
      non-integer unit renders. Each with the unlocked 2x render as the control.
+14.  Style node (spec section 12; written WITH the feature): a default style is
+     bitwise no style; per element, in isolation, opacity 0 removes its ink,
+     half opacity halves it, its weight multiplier adds coverage, and another
+     element's control leaves it bitwise alone.
 """
 import contextlib
 import io
@@ -1083,6 +1087,93 @@ check("lock: typed zone scales with the canvas (mosaic spans 160..240 px, both a
 dzf = np.abs(z_free - z_free0).sum(axis=2)
 control("zone predicate rejects the unlocked render (mosaic stays at 80..120 px)",
         float(dzf[160:241, 160:241].sum()) == 0.0 and float(dzf[80:121, 80:121].sum()) > 0.0)
+
+
+# ===========================================================================
+print("\n[14] Style node: per-element opacity and line thickness")
+
+StyleNode = sys.modules["cs_pkg.nodes"].NODE_CLASS_MAPPINGS["SchematicTopographicStyle"]
+_rt14 = sys.modules["cs_pkg.schematic.render_topographic"]
+STYLE0 = StyleNode().execute(**{k: v[1]["default"] for k, v in StyleNode.INPUT_TYPES()["required"].items()})[0]
+check("Style node defaults are the renderer's DEFAULT_STYLE (19 controls)",
+      STYLE0 == _rt14.DEFAULT_STYLE and len(STYLE0) == 19, f"{len(STYLE0)} keys")
+NODE14 = SchematicTopographic()
+# a sheet with every element switched on
+full14 = {**p13, "annotations": "150,100:NOTE", "contour_text": "", "grid": "crosses", "grid_labels": True}
+with contextlib.redirect_stdout(io.StringIO()):
+    o_nostyle = NODE14.execute(image=img13_1x, **full14)
+    o_style0 = NODE14.execute(image=img13_1x, **full14, style=STYLE0)
+    o_style_dim = NODE14.execute(image=img13_1x, **full14, style={**STYLE0, "contour_opacity": 0.2})
+check("default style is bitwise the render with no style connected",
+      all(torch.equal(o_nostyle[k], o_style0[k]) for k in range(3)))
+control("identity predicate rejects contour_opacity 0.2", not torch.equal(o_nostyle[1], o_style_dim[1]))
+
+# everything off; each case switches ONE element on
+OFF14 = {**DEFAULTS, "texture_opacity": 0.0, "terrain_scale": 200, "smoothing": 5.0, "spot_heights": False,
+         "benchmarks": False, "grid": "off", "grid_labels": False, "index_every": 0, "hachures": "off",
+         "north_arrow": False, "scale_bar": False, "interval_note": False, "frame_text_tl": "",
+         "frame_text_tr": "", "contour_labels": False, "slope_arrows": False, "campsites": False,
+         "elevation_min": 0.0, "elevation_max": 100.0, "contour_interval": 500.0,   # no level inside 0..100
+         "label_spacing": 160, "spot_min_distance": 60, "label_size": 14, "symbol_size": 14}
+OFF14.pop("reference_size", None)
+LINES14 = {"elevation_max": 1000.0, "contour_interval": 40.0}
+# element: (params that switch it on, style that hides everything it needs drawn alongside,
+#           opacity key, weight key or None, a key of ANOTHER element used as the control)
+CASES14 = {
+    "regular contours": (LINES14, {}, "contour_opacity", "contour_weight_x", "hachure_opacity"),
+    "index contours": ({**LINES14, "index_every": 1}, {}, "index_opacity", None, "contour_opacity"),
+    "elevation labels": ({**LINES14, "index_every": 1, "contour_labels": True}, {"index_opacity": 0.0},
+                         "label_opacity", None, "spot_opacity"),
+    "hachures": ({**LINES14, "hachures": "all"}, {"contour_opacity": 0.0}, "hachure_opacity",
+                 "hachure_weight_x", "arrow_opacity"),
+    "slope arrows": ({"slope_arrows": True}, {}, "arrow_opacity", "arrow_weight_x", "hachure_opacity"),
+    "spot heights": ({"spot_heights": True}, {}, "spot_opacity", None, "benchmark_opacity"),
+    "benchmarks": ({"benchmarks": True}, {}, "benchmark_opacity", "symbol_weight_x", "spot_opacity"),
+    "campsites": ({"campsites": True, "campsite_count": 5}, {}, "campsite_opacity", None, "spot_opacity"),
+    "grid": ({"grid": "lines", "grid_spacing": 100}, {}, "grid_opacity", None, "grid_label_opacity"),
+    "grid labels": ({"grid": "lines", "grid_spacing": 100, "grid_labels": True}, {"grid_opacity": 0.0},
+                    "grid_label_opacity", None, "label_opacity"),
+    "annotations": ({"annotations": "150,100:NOTE"}, {}, "annotation_opacity", "annotation_weight_x",
+                    "marginalia_opacity"),
+    "marginalia": ({"north_arrow": True, "scale_bar": True, "interval_note": True}, {}, "marginalia_opacity",
+                   "marginalia_weight_x", "annotation_opacity"),
+    "frame text": ({"frame_text_tl": "FRAME TEXT"}, {}, "frame_text_opacity", None, "marginalia_opacity"),
+}
+
+
+def _alpha14(on, style):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return NODE14.execute(image=img13_1x, **{**OFF14, **on}, style=style)[2][0].numpy()
+
+
+with contextlib.redirect_stdout(io.StringIO()):
+    a_blank = NODE14.execute(image=img13_1x, **OFF14)[2][0].numpy()
+check("isolation base: with every element off the overlay alpha is empty", float(a_blank.max()) == 0.0)
+
+for name, (on, hide, okey, wkey, other) in CASES14.items():
+    base = {**STYLE0, **hide}
+    a_full = _alpha14(on, {**base, okey: 1.0})
+    a_zero = _alpha14(on, {**base, okey: 0.0})
+    a_half = _alpha14(on, {**base, okey: 0.5})
+    a_other = _alpha14(on, {**base, okey: 1.0, other: 0.0})
+    ratio = float(a_half.sum() / a_full.sum()) if a_full.sum() > 0 else 0.0
+    check(f"{name}: {okey} 1 draws, 0 removes every pixel, 0.5 halves the ink",
+          float(a_full.max()) > 0.5 and float(a_zero.max()) == 0.0 and 0.45 <= ratio <= 0.55,
+          f"ink {a_full.sum():.0f}, at 0: {a_zero.max():.3f}, half ratio {ratio:.3f}")
+    control(f"{name}: {other} = 0 leaves it bitwise alone", bool(np.array_equal(a_full, a_other)))
+    if wkey:
+        a_thick = _alpha14(on, {**base, okey: 1.0, wkey: 4.0})
+        other_w = "arrow_weight_x" if wkey != "arrow_weight_x" else "hachure_weight_x"
+        a_thick_other = _alpha14(on, {**base, okey: 1.0, other_w: 4.0})
+        grow = float(a_thick.sum() / a_full.sum())
+        # > 10 %: marginalia and annotations are mostly text and filled shapes,
+        # only their strokes thicken; the control below proves 0 % for an unrelated weight
+        check(f"{name}: {wkey} 4 adds ink", grow > 1.1, f"x{grow:.2f}")
+        control(f"{name}: {other_w} 4 leaves it bitwise alone", bool(np.array_equal(a_full, a_thick_other)))
+
+check("resolve_style clamps and drops unknown keys",
+      _rt14.resolve_style({"contour_opacity": 7, "arrow_weight_x": -3, "bogus": 1, "index_opacity": "x"})
+      == {**_rt14.DEFAULT_STYLE, "contour_opacity": 1.0, "arrow_weight_x": 0.05})
 
 
 # ===========================================================================

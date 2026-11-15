@@ -493,3 +493,60 @@ joins differently (1 of 51 at 4K in the probe) re-phases its own labels.
 placement equality, contour length within 1 %, ink-density map, typed-zone
 scaling, non-integer unit; the unlocked 2x render is the negative control for
 each.
+
+## 12. Per-element style (`SchematicTopographicStyle`, added 2026-11-15, v0.10.0)
+
+Until now one widget (`contour_weight`) set the stroke of everything except the
+index contours and the grid, and each element's opacity was a constant in the
+renderer. A companion node carries one opacity per element and one weight
+multiplier per stroked element; the main node takes it on an optional `style`
+socket (type `SCHEMATIC_TOPO_STYLE`, a plain dict).
+
+**Why a second node.** The main node has about 70 widgets, and new widgets can
+only be appended (a widget inserted mid-list shifts every later value of a saved
+workflow), so the controls would sit some 60 rows below the element they style.
+A socket adds no widget to the main node and cannot disturb a saved workflow.
+Jeremie chose this over inline widgets.
+
+**Opacity** is absolute, 0 to 1, and multiplies with the master
+`overlay_opacity`. The defaults are the constants the renderer already used, so
+no style, and a default style, are bitwise the v0.9.0 render:
+
+| key | default | applies to |
+|---|---|---|
+| `contour_opacity` | 0.55 | regular contour lines |
+| `index_opacity` | 1.0 | index contour lines |
+| `label_opacity` | 1.0 | elevation labels and `contour_text`; text on a regular contour draws at 0.55 of it |
+| `hachure_opacity` | 0.55 | hachure ticks |
+| `arrow_opacity` | 0.7 | slope arrows |
+| `spot_opacity` | 1.0 | spot height symbol and number |
+| `benchmark_opacity` | 1.0 | benchmark cross and number |
+| `campsite_opacity` | 1.0 | campsite badges |
+| `grid_opacity` | 0.7 | grid; `lines` mode draws at half of it (was 0.35) |
+| `grid_label_opacity` | 1.0 | grid coordinates |
+| `annotation_opacity` | 1.0 | call-outs |
+| `marginalia_opacity` | 1.0 | north arrow, scale bar, interval note |
+| `frame_text_opacity` | 1.0 | the four corner texts |
+
+**Weight** keys end in `_weight_x` and multiply `contour_weight`, which becomes
+the master line weight: `contour_weight_x` (regular contours),
+`hachure_weight_x`, `arrow_weight_x`, `symbol_weight_x` (pit circle, benchmark
+cross), `annotation_weight_x`, `marginalia_weight_x`. Multipliers, not px, for
+two reasons: a saved workflow with `contour_weight` 2 keeps its look, and the
+same style works on any sheet and under the `reference_size` lock. Index
+contours keep `index_weight` (already a multiple) and the grid keeps
+`grid_weight` (px) on the main node, so neither is duplicated.
+
+**Not styled.** The hypsometric band (its opacity is `band_fill`), the mosaic
+zone outline (Overlay's own step), campsite stroke (the badge is a filled
+shape). `label_opacity` 0 leaves the line broken under the invisible label:
+`contour_labels` off is the way to remove labels.
+
+`render_topographic.resolve_style` overlays known keys on `DEFAULT_STYLE`,
+clamps opacities to [0, 1] and multipliers to >= 0.05, and ignores the rest.
+
+**Teeth [14]** (written with the feature): default style bitwise no style; for
+each of the 13 elements drawn alone, opacity 0 removes every pixel of alpha, 0.5
+halves the ink (0.45 to 0.55), and another element's opacity at 0 leaves it
+bitwise unchanged; each weight multiplier at 4 adds ink while an unrelated one
+changes nothing.

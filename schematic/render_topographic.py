@@ -24,6 +24,40 @@ from . import topographic as topo
 from .draw_common import SS, _rgba, _load_font, _resolve_overlay
 
 
+# Per-element style (spec section 12). Opacities are absolute 0..1 and still
+# multiply by the master overlay_opacity; *_weight_x multiply contour_weight.
+# The defaults ARE the pre-style constants, so an absent style is bitwise the
+# old render. index weight and grid weight keep their own widgets on the node.
+DEFAULT_STYLE = {
+    "contour_opacity": 0.55, "contour_weight_x": 1.0,
+    "index_opacity": 1.0,
+    "label_opacity": 1.0,
+    "hachure_opacity": 0.55, "hachure_weight_x": 1.0,
+    "arrow_opacity": 0.7, "arrow_weight_x": 1.0,
+    "spot_opacity": 1.0, "benchmark_opacity": 1.0, "symbol_weight_x": 1.0,
+    "campsite_opacity": 1.0,
+    "grid_opacity": 0.7, "grid_label_opacity": 1.0,
+    "annotation_opacity": 1.0, "annotation_weight_x": 1.0,
+    "marginalia_opacity": 1.0, "marginalia_weight_x": 1.0,
+    "frame_text_opacity": 1.0,
+}
+
+
+def resolve_style(style):
+    """Defaults overlaid with the known keys of `style` (None = defaults).
+    Opacities clamp to [0, 1], weight multipliers to >= 0.05."""
+    out = dict(DEFAULT_STYLE)
+    for k, v in (style or {}).items():
+        if k not in DEFAULT_STYLE:
+            continue
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            continue
+        out[k] = max(0.05, v) if k.endswith("_weight_x") else min(1.0, max(0.0, v))
+    return out
+
+
 def _w(px, S):
     """Stroke width in layer pixels (S = layer px per layout unit)."""
     return max(1, int(round(float(px) * S)))
@@ -60,13 +94,13 @@ def _draw_grid(draw, w, h, xs, ys, mode, stroke_rgb, op, weight, S):
         return
     width = _w(weight, S)
     if mode == "lines":
-        fill = _rgba(stroke_rgb, 0.35 * op)
+        fill = _rgba(stroke_rgb, 0.5 * op)
         for x in xs:
             draw.line([(x * S, 0), (x * S, h * S)], fill=fill, width=width)
         for y in ys:
             draw.line([(0, y * S), (w * S, y * S)], fill=fill, width=width)
         return
-    fill = _rgba(stroke_rgb, 0.7 * op)
+    fill = _rgba(stroke_rgb, op)
     if mode == "dots":
         r = max(1.0, 0.9 * float(weight)) * S
         for x in xs:
@@ -117,8 +151,9 @@ def _draw_polylines(draw, lines, fill, width, S):
 def _draw_contours(draw, layer, contours, stroke_rgb, op, params, font_dir, S):
     """Regular (non-index) contours, under everything else. When contour_text
     runs on ALL lines, the arc under each text run is left open."""
-    reg_fill = _rgba(stroke_rgb, 0.55 * op)
-    reg_w = _w(params["contour_weight"], S)
+    st = params["style"]
+    reg_fill = _rgba(stroke_rgb, st["contour_opacity"] * op)
+    reg_w = _w(params["contour_weight"] * st["contour_weight_x"], S)
     ctext = str(params.get("contour_text", "")).strip()
     text_all = bool(ctext) and params.get("contour_text_on", "index") == "all"
     advances = None
@@ -144,7 +179,12 @@ def _draw_contours(draw, layer, contours, stroke_rgb, op, params, font_dir, S):
 def _draw_index_contours(draw, layer, contours, stroke_rgb, op, params, font_dir, S):
     cw = params["contour_weight"]
     iw = cw * params["index_weight"]
-    idx_fill = _rgba(stroke_rgb, op)
+    st = params["style"]
+    idx_fill = _rgba(stroke_rgb, st["index_opacity"] * op)
+    # text has its own opacity; on a regular (non-index) line it keeps the
+    # 0.55 dimming regular lines have always had against index lines
+    lab_fill = _rgba(stroke_rgb, st["label_opacity"] * op)
+    lab_fill_reg = _rgba(stroke_rgb, 0.55 * st["label_opacity"] * op)
     idx_w = _w(iw, S)
     labels_on = bool(params["contour_labels"])
     label_size = float(params["label_size"])
@@ -170,7 +210,7 @@ def _draw_index_contours(draw, layer, contours, stroke_rgb, op, params, font_dir
         if not is_idx and not text_here:
             continue
         text = str(int(round(lev["z"]))) + unit
-        fill = idx_fill if is_idx else _rgba(stroke_rgb, 0.55 * op)
+        fill = idx_fill
         width = idx_w if is_idx else _w(cw, S)
         for (pts, closed) in lev["lines"]:
             L = topo.polyline_length(pts, closed)
@@ -178,7 +218,7 @@ def _draw_index_contours(draw, layer, contours, stroke_rgb, op, params, font_dir
             if text_here:
                 places, tgaps = topo.text_runs(pts, closed, advances, ctext_gap, ctext_size * 1.2)
                 if places:
-                    glyphs.append((places, fill))
+                    glyphs.append((places, lab_fill if is_idx else lab_fill_reg))
                     gaps.extend(tgaps)
             if is_idx and labels_on and spacing > 0 and L >= spacing and not gaps:
                 tw = font.getlength(text) / S
@@ -213,7 +253,7 @@ def _draw_index_contours(draw, layer, contours, stroke_rgb, op, params, font_dir
                 p = topo._closed_pts(pts, closed)
                 draw.line(_pts_ss(p, S), fill=fill, width=width, joint="curve")
     for (x, y, text, angle) in labels:
-        _text_rotated(layer, x, y, text, font, idx_fill, angle, S)
+        _text_rotated(layer, x, y, text, font, lab_fill, angle, S)
     if glyphs:
         rep = ctext + "  "
         for (places, fill) in glyphs:
@@ -227,7 +267,7 @@ def _draw_index_contours(draw, layer, contours, stroke_rgb, op, params, font_dir
 def _draw_ticks(draw, ticks, stroke_rgb, op, weight, S):
     if not ticks:
         return
-    fill = _rgba(stroke_rgb, 0.55 * op)
+    fill = _rgba(stroke_rgb, op)
     width = _w(weight, S)
     for ((x0, y0), (x1, y1)) in ticks:
         draw.line([(x0 * S, y0 * S), (x1 * S, y1 * S)], fill=fill, width=width)
@@ -236,7 +276,7 @@ def _draw_ticks(draw, ticks, stroke_rgb, op, weight, S):
 def _draw_arrows(draw, arrows, stroke_rgb, op, weight, S):
     if not arrows:
         return
-    fill = _rgba(stroke_rgb, 0.7 * op)
+    fill = _rgba(stroke_rgb, op)
     width = _w(weight, S)
     ang = math.radians(28.0)
     for ((x0, y0), (x1, y1), L) in arrows:
@@ -260,7 +300,7 @@ def _draw_spots(draw, spots, stroke_rgb, op, params, font_dir, S):
         return
     fill = _rgba(stroke_rgb, op)
     size = float(params["symbol_size"])
-    width = _w(params["contour_weight"], S)
+    width = _w(params["contour_weight"] * params["style"]["symbol_weight_x"], S)
     font = _load_font(font_dir, params["label_size"] * S)
     for (x, y, z, kind) in spots:
         if kind == "peak":
@@ -281,7 +321,7 @@ def _draw_benchmarks(draw, bms, stroke_rgb, op, params, font_dir, S):
     fill = _rgba(stroke_rgb, op)
     size = float(params["symbol_size"])
     r = size / 2.0
-    width = _w(params["contour_weight"], S)
+    width = _w(params["contour_weight"] * params["style"]["symbol_weight_x"], S)
     font = _load_font(font_dir, params["label_size"] * S)
     for (x, y, z) in bms:
         draw.line([((x - r) * S, (y - r) * S), ((x + r) * S, (y + r) * S)], fill=fill, width=width)
@@ -388,7 +428,7 @@ def _draw_annotations(draw, w, notes, stroke_rgb, op, params, font_dir, S):
         return
     fill = _rgba(stroke_rgb, op)
     ms = float(params["marginalia_scale"])
-    width = _w(params["contour_weight"], S)
+    width = _w(params["contour_weight"] * params["style"]["annotation_weight_x"], S)
     font = _load_font(font_dir, params["label_size"] * 1.2 * S)
     dot = 2.5 * S
     up = 28.0 * ms
@@ -406,7 +446,7 @@ def _draw_annotations(draw, w, notes, stroke_rgb, op, params, font_dir, S):
 def _draw_marginalia(draw, w, h, stroke_rgb, op, params, elements, font_dir, S):
     fill = _rgba(stroke_rgb, op)
     ms = float(params["marginalia_scale"])
-    width = _w(params["contour_weight"], S)
+    width = _w(params["contour_weight"] * params["style"]["marginalia_weight_x"], S)
     label_size = float(params["label_size"])
     fts = float(params["frame_text_size"])
     font = _load_font(font_dir, label_size * S)
@@ -483,7 +523,8 @@ def render_frame_topographic(fitted01, w, h, palette, params, elements, texture0
     """
     fitted01: (h,w,3) float 0-1 cover-fitted source.
     palette: (bg_rgb, stroke_rgb) uint8 tuples.
-    params: widget dict (see nodes/schematic_topographic.py).
+    params: widget dict (see nodes/schematic_topographic.py); optional 'style'
+      (DEFAULT_STYLE keys) sets per-element opacity and weight.
     elements: dict with 'H' (h,w) or None, 'n_levels', 'contours', 'hachures',
       'arrows', 'spots', 'benchmarks', 'grid' (xs, ys), 'annotations',
       'scale_bar' (metres, px) or None, 'interval'.
@@ -551,20 +592,29 @@ def render_frame_topographic(fitted01, w, h, palette, params, elements, texture0
         draw_a = ImageDraw.Draw(layer_a, "RGBA")
 
         xs, ys = elements["grid"]
-        _draw_grid(draw_a, wu, hu, xs, ys, params["grid"], stroke_rgb, op, params["grid_weight"], S)
-        _draw_contours(draw_a, layer_a, elements["contours"], stroke_rgb, op, params, font_dir, S)
-        _draw_ticks(draw_a, elements["hachures"], stroke_rgb, op, params["contour_weight"], S)
-        _draw_index_contours(draw_a, layer_a, elements["contours"], stroke_rgb, op, params, font_dir, S)
-        _draw_arrows(draw_a, elements["arrows"], stroke_rgb, op, params["contour_weight"], S)
-        _draw_spots(draw_a, elements["spots"], stroke_rgb, op, params, font_dir, S)
-        _draw_benchmarks(draw_a, elements["benchmarks"], stroke_rgb, op, params, font_dir, S)
-        _draw_campsites(layer_a, elements.get("campsites") or [], stroke_rgb, bg_rgb, op, params, S)
-        _draw_annotations(draw_a, wu, elements["annotations"], stroke_rgb, op, params, font_dir, S)
+        st = resolve_style(params.get("style"))
+        sp = {**params, "style": st}          # params with the resolved style, for the drawers
+        cw = params["contour_weight"]
+        _draw_grid(draw_a, wu, hu, xs, ys, params["grid"], stroke_rgb, st["grid_opacity"] * op,
+                   params["grid_weight"], S)
+        _draw_contours(draw_a, layer_a, elements["contours"], stroke_rgb, op, sp, font_dir, S)
+        _draw_ticks(draw_a, elements["hachures"], stroke_rgb, st["hachure_opacity"] * op,
+                    cw * st["hachure_weight_x"], S)
+        _draw_index_contours(draw_a, layer_a, elements["contours"], stroke_rgb, op, sp, font_dir, S)
+        _draw_arrows(draw_a, elements["arrows"], stroke_rgb, st["arrow_opacity"] * op,
+                     cw * st["arrow_weight_x"], S)
+        _draw_spots(draw_a, elements["spots"], stroke_rgb, st["spot_opacity"] * op, sp, font_dir, S)
+        _draw_benchmarks(draw_a, elements["benchmarks"], stroke_rgb, st["benchmark_opacity"] * op, sp,
+                         font_dir, S)
+        _draw_campsites(layer_a, elements.get("campsites") or [], stroke_rgb, bg_rgb,
+                        st["campsite_opacity"] * op, sp, S)
+        _draw_annotations(draw_a, wu, elements["annotations"], stroke_rgb, st["annotation_opacity"] * op,
+                          sp, font_dir, S)
         if params["grid"] != "off" and params["grid_labels"]:
-            _draw_grid_labels(layer_a, draw_a, wu, hu, xs, ys, stroke_rgb, op, params["label_size"],
-                              params["map_scale"], font_dir, S)
-        _draw_marginalia(draw_a, wu, hu, stroke_rgb, op, params, elements, font_dir, S)
-        _draw_frame_text(draw_a, wu, hu, stroke_rgb, op, params, font_dir, S)
+            _draw_grid_labels(layer_a, draw_a, wu, hu, xs, ys, stroke_rgb, st["grid_label_opacity"] * op,
+                              params["label_size"], params["map_scale"], font_dir, S)
+        _draw_marginalia(draw_a, wu, hu, stroke_rgb, st["marginalia_opacity"] * op, sp, elements, font_dir, S)
+        _draw_frame_text(draw_a, wu, hu, stroke_rgb, st["frame_text_opacity"] * op, sp, font_dir, S)
         cache["pm_a"], cache["alpha_a"] = _resolve_overlay(layer_a, w, h)
     pm_a, alpha_a = cache["pm_a"], cache["alpha_a"]
     canvas = canvas * (1.0 - alpha_a[..., None]) + pm_a

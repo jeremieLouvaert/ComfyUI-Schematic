@@ -77,6 +77,9 @@ def _snap(v):
     return float(r) if abs(v - r) < 1e-6 else v
 
 
+STYLE_TYPE = "SCHEMATIC_TOPO_STYLE"
+
+
 SIZE_PRESETS = {
     "match input": None,
     "Portrait 3:4 (1200x1600)": (1200, 1600),
@@ -428,6 +431,10 @@ class SchematicTopographic:
                                "sheet, just sharper. Annotations and pixelate_zones are then given in "
                                "reference pixels too."
                 }),
+                "style": (STYLE_TYPE, {
+                    "tooltip": "Optional Schematic Topographic Style: opacity and line thickness per "
+                               "element. Unconnected = the built-in look."
+                }),
             },
         }
 
@@ -450,7 +457,7 @@ class SchematicTopographic:
                 frame_text_bl, frame_text_br, palette, bg_color, stroke_color, size_preset,
                 pixelate_mask=None, texture=None, height_mask=None, campsites=False,
                 campsite_count=6, campsite_size=22, campsite_style="badge",
-                campsite_logo_scale=1.0, campsite_ring=0.06, reference_size=0):
+                campsite_logo_scale=1.0, campsite_ring=0.06, reference_size=0, style=None):
 
         if elevation_max <= elevation_min:
             print(f"[Schematic] Schematic Topographic: elevation_max ({elevation_max}) <= "
@@ -504,6 +511,7 @@ class SchematicTopographic:
             "texture_opacity": texture_opacity, "frame_text_size": frame_text_size,
             "frame_text_tl": frame_text_tl, "frame_text_tr": frame_text_tr,
             "frame_text_bl": frame_text_bl, "frame_text_br": frame_text_br, "seed": seed,
+            "style": style if isinstance(style, dict) else None,
         }
 
         out_images, out_overlays, out_alphas = [], [], []
@@ -624,5 +632,61 @@ class SchematicTopographic:
         )
 
 
-NODE_CLASS_MAPPINGS = {"SchematicTopographic": SchematicTopographic}
-NODE_DISPLAY_NAME_MAPPINGS = {"SchematicTopographic": "Schematic Topographic"}
+def _opacity(default, what):
+    return ("FLOAT", {"default": default, "min": 0.0, "max": 1.0, "step": 0.05,
+                      "tooltip": f"Opacity of {what}. Multiplies with the node's overlay_opacity."})
+
+
+def _weight(what):
+    return ("FLOAT", {"default": 1.0, "min": 0.1, "max": 10.0, "step": 0.05,
+                      "tooltip": f"Line thickness of {what}, as a multiple of the node's contour_weight."})
+
+
+class SchematicTopographicStyle:
+    """Per-element opacity and line thickness for Schematic Topographic. The
+    defaults are the built-in look, so a fresh Style node changes nothing.
+    See docs/schematic-topographic-derivation.md section 12."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "contour_opacity": _opacity(0.55, "the regular contour lines"),
+                "contour_weight_x": _weight("the regular contour lines"),
+                "index_opacity": _opacity(1.0, "the index contour lines (their thickness is index_weight on "
+                                               "the main node)"),
+                "label_opacity": _opacity(1.0, "the elevation labels and contour_text. Text on a regular "
+                                               "contour draws at 0.55 of this. The line stays broken under "
+                                               "a label at 0: switch contour_labels off to remove them"),
+                "hachure_opacity": _opacity(0.55, "the hachure ticks"),
+                "hachure_weight_x": _weight("the hachure ticks"),
+                "arrow_opacity": _opacity(0.7, "the slope arrows"),
+                "arrow_weight_x": _weight("the slope arrows"),
+                "spot_opacity": _opacity(1.0, "the spot heights (symbol and number)"),
+                "benchmark_opacity": _opacity(1.0, "the benchmarks (cross and number)"),
+                "symbol_weight_x": _weight("the pit circle and the benchmark cross"),
+                "campsite_opacity": _opacity(1.0, "the campsite badges"),
+                "grid_opacity": _opacity(0.7, "the grid (full lines draw at half of this; its thickness is "
+                                              "grid_weight on the main node)"),
+                "grid_label_opacity": _opacity(1.0, "the grid coordinate labels"),
+                "annotation_opacity": _opacity(1.0, "the annotation call-outs"),
+                "annotation_weight_x": _weight("the annotation leaders"),
+                "marginalia_opacity": _opacity(1.0, "the north arrow, scale bar and interval note"),
+                "marginalia_weight_x": _weight("the north arrow and scale bar"),
+                "frame_text_opacity": _opacity(1.0, "the four corner frame texts"),
+            },
+        }
+
+    RETURN_TYPES = (STYLE_TYPE,)
+    RETURN_NAMES = ("style",)
+    FUNCTION = "execute"
+    CATEGORY = "AKURATE/Schematic"
+
+    def execute(self, **kwargs):
+        return (render_topographic.resolve_style(kwargs),)
+
+
+NODE_CLASS_MAPPINGS = {"SchematicTopographic": SchematicTopographic,
+                       "SchematicTopographicStyle": SchematicTopographicStyle}
+NODE_DISPLAY_NAME_MAPPINGS = {"SchematicTopographic": "Schematic Topographic",
+                              "SchematicTopographicStyle": "Schematic Topographic Style"}
