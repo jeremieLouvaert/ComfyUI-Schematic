@@ -17,13 +17,14 @@ import numpy as np
 import torch
 
 from ..schematic import engine, topographic as topo, render_topographic
+from ..schematic.draw_common import _to_rgb
 
 PACK_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def tensor_to_numpy_batch(tensor):
-    """ComfyUI IMAGE tensor (B,H,W,C) -> list of (H,W,C) float32 numpy arrays."""
-    return [tensor[i].cpu().numpy().astype(np.float32) for i in range(tensor.shape[0])]
+    """ComfyUI IMAGE tensor (B,H,W,C) -> list of (H,W,3) float32 numpy arrays."""
+    return [_to_rgb(tensor[i].detach().cpu().numpy().astype(np.float32)) for i in range(tensor.shape[0])]
 
 
 def numpy_batch_to_tensor(arrays):
@@ -42,6 +43,8 @@ def _prep_height_mask(dm):
     """Voronoi density_mask prep, verbatim semantics (spec section 3 step 1)."""
     if dm is None:
         return None
+    if hasattr(dm, "detach"):
+        dm = dm.detach()
     if hasattr(dm, "cpu"):
         dm = dm.cpu().numpy()
     dm = np.asarray(dm, dtype=np.float32)
@@ -485,6 +488,8 @@ class SchematicTopographic:
         pix_mask_bool = None
         if pixelate_mask is not None:
             pmk = pixelate_mask
+            if hasattr(pmk, "detach"):
+                pmk = pmk.detach()
             if hasattr(pmk, "cpu"):
                 pmk = pmk.cpu().numpy()
             pmk = np.asarray(pmk, dtype=np.float32)

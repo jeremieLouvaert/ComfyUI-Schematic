@@ -9,13 +9,12 @@ section 13.
 """
 
 import math
-import os
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from . import engine
-from .draw_common import SS, FONT_REL_PATH, _load_font, _rgba, _dashed_line, _line_round_cap, _resolve_overlay
+from .draw_common import SS, _load_font, _rgba, _dashed_line, _line_round_cap, _resolve_overlay, _to_rgb
 
 
 # ---------------------------------------------------------------------------
@@ -46,12 +45,12 @@ def _draw_crosshair(draw, w, h, stroke_rgb, op, params):
     _dashed_line(draw, x0, y1, x0, y0, dash_on, dash_off, fill, width)
 
     if star_size > 0:
-        l = star_size / 2.0
+        half = star_size / 2.0
         for i in range(star_points):
             theta = (i / star_points) * math.pi
             dx, dy = math.cos(theta), math.sin(theta)
-            sx, sy = (cx - dx * l) * SS, (cy - dy * l) * SS
-            ex, ey = (cx + dx * l) * SS, (cy + dy * l) * SS
+            sx, sy = (cx - dx * half) * SS, (cy - dy * half) * SS
+            ex, ey = (cx + dx * half) * SS, (cy + dy * half) * SS
             draw.line([(sx, sy), (ex, ey)], fill=fill, width=width)
 
 
@@ -169,7 +168,7 @@ def pixelate_canvas(canvas01, w, h, zones, pixel_size, zone_size, pixel_stroke, 
 
 def apply_texture_screen(canvas01, texture01, opacity, mask01=None):
     """out = base + (screen - base) * opacity, screen = 1-(1-a)(1-b), literal on 0-1 values."""
-    tex = np.clip(texture01, 0.0, 1.0).astype(np.float64)
+    tex = np.clip(_to_rgb(texture01), 0.0, 1.0).astype(np.float64)
     base = canvas01.astype(np.float64)
     screen = 1.0 - (1.0 - base) * (1.0 - tex)
     if mask01 is None:
@@ -257,7 +256,7 @@ def render_frame(fitted01, w, h, palette, params, elements, texture01, include_i
     image_opacity = params["image_opacity"]
     if include_image and image_opacity > 0:
         a = image_opacity
-        canvas = canvas * (1.0 - a) + np.clip(fitted01, 0.0, 1.0).astype(np.float64) * a
+        canvas = canvas * (1.0 - a) + np.clip(_to_rgb(fitted01), 0.0, 1.0).astype(np.float64) * a
 
     # 3. pixelate zones (raster, current canvas = bg+image only)
     zones = elements["zones"]

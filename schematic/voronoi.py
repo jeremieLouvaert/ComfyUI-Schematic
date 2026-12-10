@@ -203,7 +203,13 @@ def build_cells(seeds, w, h):
     float64, ridges=list[((x1,y1),(x2,y2), i, j)] with i/j = adjacent REAL
     seed indices or -1).
     """
-    from scipy.spatial import Voronoi  # lazy: module import must stay scipy-free
+    try:
+        from scipy.spatial import Voronoi  # lazy: module import must stay scipy-free
+    except ImportError as exc:
+        raise ImportError(
+            "Schematic Voronoi requires scipy (scipy.spatial.Voronoi). "
+            "Install it with: pip install scipy"
+        ) from exc
 
     seeds = np.asarray(seeds, dtype=np.float64).reshape(-1, 2)
     n = seeds.shape[0]

@@ -35,6 +35,22 @@ def _load_font(font_dir, size_px):
     return font
 
 
+def _to_rgb(arr):
+    """Normalize an image array to 3 channels (H, W, 3): drop extra channels
+    (e.g. RGBA) or repeat single-channel grayscale to 3 channels. 3-channel
+    inputs pass through untouched."""
+    if arr.ndim == 2:
+        return np.repeat(arr[..., None], 3, axis=-1)
+    c = arr.shape[-1]
+    if c == 3:
+        return arr
+    if c > 3:
+        return arr[..., :3]
+    if c == 1:
+        return np.repeat(arr, 3, axis=-1)
+    return np.repeat(arr[..., :1], 3, axis=-1)
+
+
 def _rgba(stroke_rgb, alpha01):
     a = int(round(np.clip(alpha01, 0.0, 1.0) * 255))
     return (int(stroke_rgb[0]), int(stroke_rgb[1]), int(stroke_rgb[2]), a)

@@ -17,7 +17,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import engine
-from .draw_common import SS, _rgba, _load_font, _resolve_overlay
+from .draw_common import SS, _rgba, _load_font, _resolve_overlay, _to_rgb
 
 
 # ---------------------------------------------------------------------------
@@ -115,7 +115,7 @@ def render_frame_voronoi(fitted01, w, h, palette, params, elements, texture01, i
     image_opacity = params["image_opacity"]
     if include_image and image_opacity > 0:
         a = image_opacity
-        canvas = canvas * (1.0 - a) + np.clip(fitted01, 0.0, 1.0).astype(np.float64) * a
+        canvas = canvas * (1.0 - a) + np.clip(_to_rgb(fitted01), 0.0, 1.0).astype(np.float64) * a
 
     # ---- overlay-A: cell_fill -> ridges -> seed dots -> frame text, 2x supersampled ----
     layer_a = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0))
@@ -136,7 +136,7 @@ def render_frame_voronoi(fitted01, w, h, palette, params, elements, texture01, i
     texture_opacity = params["texture_opacity"]
     if texture_opacity > 0:
         tex = texture01 if texture01 is not None else engine.generate_grain(params["seed"] + 1, w, h)
-        tex = np.clip(tex, 0.0, 1.0).astype(np.float64)
+        tex = np.clip(_to_rgb(tex), 0.0, 1.0).astype(np.float64)
         screen = 1.0 - (1.0 - canvas) * (1.0 - tex)
         canvas = canvas + (screen - canvas) * texture_opacity
 

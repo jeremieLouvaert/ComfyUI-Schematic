@@ -79,7 +79,7 @@ for sub in ("schematic", "nodes"):
 
 SchematicTopographic = sys.modules["cs_pkg.nodes"].NODE_CLASS_MAPPINGS["SchematicTopographic"]
 
-HERO_PATH = "C:/Users/Jeremie/comfyUI-DEV-Tools/ComfyUI-Darkroom/assets/hero.jpg"
+HERO_PATH = os.path.join(PACK, "assets", "hero.jpg")
 
 PASS_COUNT = 0
 FAIL_COUNT = 0

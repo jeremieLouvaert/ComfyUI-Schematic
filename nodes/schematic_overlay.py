@@ -14,13 +14,14 @@ import numpy as np
 import torch
 
 from ..schematic import engine, render
+from ..schematic.draw_common import _to_rgb
 
 PACK_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def tensor_to_numpy_batch(tensor):
-    """ComfyUI IMAGE tensor (B,H,W,C) -> list of (H,W,C) float32 numpy arrays."""
-    return [tensor[i].cpu().numpy().astype(np.float32) for i in range(tensor.shape[0])]
+    """ComfyUI IMAGE tensor (B,H,W,C) -> list of (H,W,3) float32 numpy arrays."""
+    return [_to_rgb(tensor[i].detach().cpu().numpy().astype(np.float32)) for i in range(tensor.shape[0])]
 
 
 def numpy_batch_to_tensor(arrays):
@@ -274,6 +275,8 @@ class SchematicOverlay:
         mask_bool = None
         if pixelate_mask is not None:
             m = pixelate_mask
+            if hasattr(m, "detach"):
+                m = m.detach()
             if hasattr(m, "cpu"):
                 m = m.cpu().numpy()
             m = np.asarray(m, dtype=np.float32)
@@ -284,6 +287,8 @@ class SchematicOverlay:
         texture_mask_np = None
         if texture_mask is not None:
             tm = texture_mask
+            if hasattr(tm, "detach"):
+                tm = tm.detach()
             if hasattr(tm, "cpu"):
                 tm = tm.cpu().numpy()
             tm = np.asarray(tm, dtype=np.float32)

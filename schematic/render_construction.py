@@ -15,7 +15,6 @@ Two rules govern this file and both come from why v0.1 failed:
 import math
 import os
 
-import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from . import construction as geo
@@ -339,7 +338,7 @@ def draw_plate(canvas01, layout, st, seed, params, pack_dir, stroke_rgb):
         rng = rng_for(seed, "callouts")
         tri = [q for q in geo.intersections_trivial(layout)
                if geo.on_canvas(q, w, h, cmin * 0.12)]
-        for c in range(max(0, int(params["callout_count"]))):
+        for _ in range(max(0, int(params["callout_count"]))):
             if not tri:
                 break
             q = tri[int(rng.draw() * len(tri)) % len(tri)]

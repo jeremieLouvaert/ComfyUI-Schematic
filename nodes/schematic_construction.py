@@ -18,7 +18,8 @@ from ..schematic import construction as geo
 from ..schematic import engine
 from ..schematic import render as overlay_render
 from ..schematic import render_construction as rc
-from ..schematic.elements import ElementState, ElementSyntaxError
+from ..schematic.draw_common import _to_rgb
+from ..schematic.elements import ElementState
 
 PACK_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -171,7 +172,7 @@ class SchematicConstruction:
         dropped_total = 0
 
         for b in range(image.shape[0]):
-            frame = np.clip(image[b].detach().cpu().numpy().astype(np.float32), 0.0, 1.0)
+            frame = np.clip(_to_rgb(image[b].detach().cpu().numpy().astype(np.float32)), 0.0, 1.0)
             h, w = int(frame.shape[0]), int(frame.shape[1])
             fitted = frame.astype(np.float64)
             frame_seed = (int(seed) + b * 7919) % 0x7FFFFFFF

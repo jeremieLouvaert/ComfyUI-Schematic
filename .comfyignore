@@ -1,0 +1,13 @@
+tools/
+docs/
+.github/
+_eyeball/
+_goldens/
+_density_mask_dryrun/
+*.patch
+nodes/schematic_graph.py
+nodes/schematic_micrographics.py
+schematic/graph.py
+schematic/micrographics.py
+schematic/render_graph.py
+schematic/render_micrographics.py

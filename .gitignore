@@ -1,6 +1,7 @@
 __pycache__/
 _goldens/
 _eyeball/
+_density_mask_dryrun/
 *.pyc
 *.pyo
 .env

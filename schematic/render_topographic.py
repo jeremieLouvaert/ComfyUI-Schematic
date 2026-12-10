@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw
 from . import engine
 from . import render as overlay_render  # ONLY pixelate_canvas, verbatim (the Construction precedent)
 from . import topographic as topo
-from .draw_common import SS, _rgba, _load_font, _resolve_overlay
+from .draw_common import SS, _rgba, _load_font, _resolve_overlay, _to_rgb
 
 
 # Per-element style (spec section 12). Opacities are absolute 0..1 and still
@@ -557,7 +557,7 @@ def render_frame_topographic(fitted01, w, h, palette, params, elements, texture0
     image_opacity = params["image_opacity"]
     if include_image and image_opacity > 0:
         a = image_opacity
-        canvas = canvas * (1.0 - a) + np.clip(fitted01, 0.0, 1.0).astype(np.float64) * a
+        canvas = canvas * (1.0 - a) + np.clip(_to_rgb(fitted01), 0.0, 1.0).astype(np.float64) * a
 
     # 2b. pixelate zones: Overlay's own raster step, VERBATIM, on the current
     # canvas (bg + photo). Alters the underlying image inside each zone; the
@@ -623,7 +623,7 @@ def render_frame_topographic(fitted01, w, h, palette, params, elements, texture0
     texture_opacity = params["texture_opacity"]
     if texture_opacity > 0:
         tex = texture01 if texture01 is not None else engine.generate_grain(params["seed"] + 1, w, h)
-        tex = np.clip(tex, 0.0, 1.0).astype(np.float64)
+        tex = np.clip(_to_rgb(tex), 0.0, 1.0).astype(np.float64)
         screen = 1.0 - (1.0 - canvas) * (1.0 - tex)
         canvas = canvas + (screen - canvas) * texture_opacity
 

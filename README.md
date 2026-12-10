@@ -1,6 +1,6 @@
 # ComfyUI-Schematic
 
-Turn any image into technical data-art. Four nodes, one visual family: **Schematic Overlay** draws a full annotation apparatus over the photo (detection circles, tangent chains, crosshair frames, pixelation zones), **Schematic Construction** lays a projective-geometry plate over it (two convergent ray pencils, concentric spheres, computed intersections and dense micrographic annotation), **Schematic Voronoi** re-renders the photo as a density-driven wireframe tessellation, tiny bright cells where the image is hot, large faint cells where it is cold, and **Schematic Topographic** draws a complete topographic map sheet over it from a procedural terrain (contours, index contours with elevation labels, hachures, spot heights, benchmarks, campsites, slope arrows, grid, marginalia).
+Turn any image into technical data-art. Five nodes, one visual family: **Schematic Overlay** draws a full annotation apparatus over the photo (detection circles, tangent chains, crosshair frames, pixelation zones), **Schematic Construction** lays a projective-geometry plate over it (two convergent ray pencils, concentric spheres, computed intersections and dense micrographic annotation), **Schematic Voronoi** re-renders the photo as a density-driven wireframe tessellation, tiny bright cells where the image is hot, large faint cells where it is cold, and **Schematic Topographic** (with its companion **Schematic Topographic Style**) draws a complete topographic map sheet over it from a procedural terrain (contours, index contours with elevation labels, hachures, spot heights, benchmarks, campsites, slope arrows, grid, marginalia).
 
 ![ComfyUI-Schematic](assets/hero.jpg)
 
@@ -86,11 +86,12 @@ A complete topographic map sheet drawn over the photo, every element with its ow
 - **Schematic Topographic Style** is a small companion node for the look: an opacity for every element (contours, index contours, labels, hachures, slope arrows, spot heights, benchmarks, campsites, grid, grid labels, annotations, marginalia, frame text) and a line thickness for the stroked ones, as a multiple of `contour_weight`. Plug it into the `style` input. Its defaults are the built-in look, so connecting it changes nothing until you move a slider, and `overlay_opacity` stays the master over all of it
 - `reference_size` locks the sheet to the size you designed it at. Every setting on this node is in pixels, so by default a 2K input gives a different, denser map than a 1K one. Set `reference_size` to the long side you tuned the look at (1024, say) and any larger input renders the same sheet, sharper: same landforms, same spot heights, benchmarks and campsites, strokes and type scaled with the canvas. `annotations` and `pixelate_zones` are then typed in reference pixels. 0 (the default) leaves everything in literal pixels
 
-## Outputs (Overlay and Construction)
+## Outputs (Overlay, Construction, Voronoi, and Topographic)
 
-- **image**: the full composite, background, photo, pixelation, crosshair, connections, circles, frame text, texture, and chain, all in order.
+- **image**: the full composite, background, photo, and schematic vector/raster layers in order.
 - **overlay_only**: the same stack without the photo, so the vector layer can be composited elsewhere.
-- **overlay_alpha**: a 0 to 1 mask of everywhere a vector element (crosshair, connections, circles, frame text, chain) was drawn, for downstream masking.
+- **overlay_alpha**: a 0 to 1 mask of everywhere a schematic element was drawn, for downstream masking.
+- **element_table** *(Schematic Construction)*: text listing every addressable element name and group for use in the `elements` override string.
 
 ## Install
 
@@ -99,7 +100,7 @@ cd ComfyUI/custom_nodes
 git clone https://github.com/jeremieLouvaert/ComfyUI-Schematic
 ```
 
-Restart ComfyUI. Both nodes appear under **AKURATE/Schematic**. Schematic Voronoi uses scipy, which ships with ComfyUI itself, so there is nothing extra to install.
+Restart ComfyUI. All five nodes appear under **AKURATE/Schematic**. Schematic Voronoi uses scipy, which ships with ComfyUI itself, so there is nothing extra to install.
 
 ## Inputs
 
@@ -111,6 +112,7 @@ Restart ComfyUI. Both nodes appear under **AKURATE/Schematic**. Schematic Vorono
 | `texture_mask` | MASK | optional (Schematic Overlay), limits where the texture blend applies; white is full effect, black is none |
 | `density_mask` | MASK | optional (Schematic Voronoi), drives seed density instead of the photo |
 | `height_mask` | MASK | optional (Schematic Topographic), used as the terrain height instead of the photo |
+| `style` | SCHEMATIC_TOPO_STYLE | optional (Schematic Topographic), per-element opacity and line-thickness overrides from Schematic Topographic Style |
 
 Key widgets (all carry tooltips in the node itself):
 
